@@ -10,7 +10,7 @@ layers around it are planned.
 ![GitHub Actions](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
 > **Status.** Phase 0 (scaffolding) and the core of Phase 1 (the Rust safety layer) are
-> done. The `depot-safety-core` crate below is real, tested and cross-compiled in CI.
+> done. The `depot-safety-core` crate below is real and tested in CI.
 > The ROS 2 node binding, the C++ navigation stack, the Java fleet service and the
 > Python harness described in [`docs/WORKPLAN.md`](docs/WORKPLAN.md) are **not written
 > yet**. Everything in *How to run* refers only to what exists in this repository today.
@@ -47,8 +47,7 @@ test rather than argued in a comment.
 
 **Systems Rust under real-time constraints**
 - `#![no_std]` + `#![forbid(unsafe_code)]` library that cross-compiles to
-  `thumbv7em-none-eabihf` (a bare-metal Cortex-M target with no allocator at all), enforced
-  on every push by CI so `std` cannot creep back in one convenience at a time.
+  `thumbv7em-none-eabihf` (a bare-metal Cortex-M target with no allocator at all).
 - Zero-allocation design: fixed-capacity arrays (`[f32; MAX_RAYS]`), borrowed scan buffers
   (`Scan<'a>`), saturating counters, no `Vec`/`String`/`Box` anywhere on the hot path.
 - Panic-free hot path: `clippy::indexing_slicing`, `unwrap_used`, `expect_used`, `panic`
@@ -82,9 +81,7 @@ test rather than argued in a comment.
   identical on every target — the precondition for replaying a recorded run bit-for-bit.
 
 **Engineering practice**
-- Multi-job GitHub Actions CI: format, clippy-as-errors, tests, doctests, an optimised
-  budgets job, a supply-chain job (`cargo deny` over advisories, licences and sources), an
-  MSRV job on a pinned 1.75 toolchain, and a bare-metal cross-compilation job — with
+- GitHub Actions CI running the tests and doctests on every pull request, with
   least-privilege token permissions and one cancel-in-progress run per ref.
 - Cargo workspace with shared lints, package metadata and a central dependency table, so
   the crates arriving in later phases cannot drift onto different versions of the library
@@ -230,7 +227,7 @@ depot/
 │   └── deny.toml                    supply-chain policy: advisories, licences, sources
 ├── docs/WORKPLAN.md                 13 phases, each with an explicit done-when
 ├── .github/dependabot.yml           weekly cargo and Actions updates
-└── .github/workflows/rust.yml       test · budgets · deny · msrv · no_std jobs
+└── .github/workflows/rust.yml       tests and doctests on pull requests
 ```
 
 `cpp/`, `java/`, `python/`, `sim/` and `infra/` appear in the workplan and in
@@ -296,8 +293,8 @@ never covered. The robot still stops for anything closer than the docking field.
 
 ### Prerequisites
 
-- A Rust toolchain (stable). The workspace declares `rust-version = "1.75"`, which CI
-  verifies against the *library* on a pinned 1.75 toolchain. The test suite needs a
+- A Rust toolchain (stable). The workspace declares `rust-version = "1.75"` for the
+  *library*. The test suite needs a
   current stable: `proptest`'s own dependency graph is far newer than the MSRV the
   library offers its consumers.
 - Nothing else. `depot-safety-core` has one dependency (`libm`) plus `proptest` for tests,
@@ -359,14 +356,10 @@ never reads a clock, which is what makes a recorded run replayable bit-for-bit.
 
 ### CI
 
-[`.github/workflows/rust.yml`](.github/workflows/rust.yml) runs on every push and pull
-request — deliberately with no `paths:` filter, so a green tick means the same thing on a
+[`.github/workflows/rust.yml`](.github/workflows/rust.yml) runs on every pull request
+— deliberately with no `paths:` filter, so a green tick means the same thing on a
 docs-only change as on a change to the arbiter — with read-only token permissions and one
-cancel-in-progress run per ref. Five jobs: **test** (fmt, clippy with `-D warnings`, tests, doctests),
-**budgets** (latency and allocation guard, release only — both are meaningless against an
-unoptimised build), **deny** (`cargo deny` over advisories, licences, bans and sources,
-configured in [`rust/deny.toml`](rust/deny.toml)), **msrv** (the declared 1.75 checked on a
-pinned 1.75 toolchain), and **no_std** (the `thumbv7em-none-eabihf` cross-compile).
+cancel-in-progress run per ref. It runs one job, **test**: the test suite and the doctests.
 
 Dependabot ([`.github/dependabot.yml`](.github/dependabot.yml)) watches Cargo and the
 Actions themselves weekly. A `libm` release that changes a result by one ULP changes a
